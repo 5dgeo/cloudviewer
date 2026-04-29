@@ -1,0 +1,2058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>5DGeo Cloud View — LiDAR Point Cloud Viewer</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=DM+Mono:wght@400;500&family=Nunito+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f0eeeb;
+  --panel:#ffffff;
+  --panel-alt:#f7f6f3;
+  --border:#dddbd6;
+  --border-light:#eae8e3;
+  --text:#1e1d1a;
+  --text-s:#68655f;
+  --text-m:#9b9890;
+  --accent:#1a7c5a;
+  --accent-d:#1a7c5a1a;
+  --accent-h:#157a56;
+  --amber:#c47d1a;
+  --amber-d:#c47d1a18;
+  --red:#c42b2b;
+  --red-d:#c42b2b18;
+  --hdr:50px;
+  --sb:26px;
+  --lw:236px;
+  --rw:276px;
+  --r:5px;
+  --sh:0 1px 3px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.04);
+  --sh-m:0 4px 16px rgba(0,0,0,.11),0 2px 5px rgba(0,0,0,.06);
+}
+html,body{height:100%;overflow:hidden;font-family:'Nunito Sans',sans-serif;color:var(--text);background:var(--bg);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+
+/* ── HEADER ── */
+#hdr{position:fixed;top:0;left:0;right:0;height:var(--hdr);background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:10px;z-index:100;box-shadow:var(--sh)}
+.brand{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.brand-logo{width:30px;height:30px;background:var(--accent);border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Sora',sans-serif;font-weight:700;font-size:13px;letter-spacing:-0.5px;flex-shrink:0}
+.brand-name{font-family:'Sora',sans-serif;font-weight:700;font-size:14.5px;letter-spacing:-0.3px;white-space:nowrap}
+.brand-name span{color:var(--accent)}
+.hdrsep{width:1px;height:22px;background:var(--border);flex-shrink:0}
+.toolbar{display:flex;align-items:center;gap:3px;flex:1;overflow:hidden}
+.tbg{display:flex;align-items:center;gap:2px;padding-right:6px;border-right:1px solid var(--border-light);flex-shrink:0}
+.tbg:last-child{border-right:none}
+.tb{display:flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px;border:none;background:transparent;border-radius:var(--r);cursor:pointer;font-family:'Nunito Sans',sans-serif;font-size:12px;font-weight:600;color:var(--text-s);white-space:nowrap;transition:all .13s;user-select:none}
+.tb:hover{background:var(--panel-alt);color:var(--text)}
+.tb.act{background:var(--accent-d);color:var(--accent)}
+.tb.pri{background:var(--accent);color:#fff}
+.tb.pri:hover{background:var(--accent-h)}
+.tb svg{flex-shrink:0}
+
+/* ── LAYOUT ── */
+#app{position:fixed;top:var(--hdr);bottom:var(--sb);left:0;right:0;display:flex}
+#lp{width:var(--lw);background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+#vp{flex:1;position:relative;overflow:hidden;background:#191817}
+#canvas{width:100%;height:100%;display:block;cursor:crosshair}
+#rp{width:var(--rw);background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;flex-shrink:0}
+#rp::-webkit-scrollbar{width:4px}
+#rp::-webkit-scrollbar-track{background:transparent}
+#rp::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── STATUS BAR ── */
+#sb{position:fixed;bottom:0;left:0;right:0;height:var(--sb);background:var(--panel);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 12px;gap:18px;z-index:100;font-family:'DM Mono',monospace;font-size:11px;color:var(--text-s)}
+.si{display:flex;align-items:center;gap:5px}
+.sdot{width:6px;height:6px;border-radius:50%;background:var(--text-m);flex-shrink:0}
+.sdot.idle{background:var(--text-m)}
+.sdot.ok{background:var(--accent)}
+.sdot.busy{background:var(--amber);animation:pulse 1s infinite}
+.sdot.err{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ── PANEL SECTIONS ── */
+.ps{border-bottom:1px solid var(--border-light)}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:7px 11px;cursor:pointer;user-select:none;background:var(--panel-alt);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-s);transition:background .1s}
+.ph:hover{background:var(--border-light)}
+.ph svg{transition:transform .2s;color:var(--text-m)}
+.ph.col svg{transform:rotate(-90deg)}
+.pb{padding:9px 10px}
+.pb.scroll{overflow-y:auto;flex:1}
+.pb.scroll::-webkit-scrollbar{width:3px}
+.pb.scroll::-webkit-scrollbar-thumb{background:var(--border)}
+
+/* ── LAYERS ── */
+.lay{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:var(--r);cursor:pointer;transition:background .1s;border:1px solid transparent;margin-bottom:2px}
+.lay:hover{background:var(--panel-alt)}
+.lay.sel{background:var(--accent-d);border-color:var(--accent)}
+.lay-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.lay-name{flex:1;font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lay-ct{font-family:'DM Mono',monospace;font-size:10px;color:var(--text-m);flex-shrink:0}
+.ibt{background:none;border:none;cursor:pointer;padding:2px;color:var(--text-m);transition:color .13s;display:flex;align-items:center}
+.ibt:hover{color:var(--text)}
+.ibt.del:hover{color:var(--red)}
+
+/* ── CONTROLS ── */
+.cr{display:flex;align-items:center;gap:8px;padding:3px 0}
+.cl{font-size:11.5px;color:var(--text-s);font-weight:600;flex-shrink:0;min-width:82px}
+.cl.w{min-width:115px}
+.ci{flex:1;height:26px;border:1px solid var(--border);border-radius:var(--r);background:var(--panel-alt);padding:0 8px;font-family:'Nunito Sans',sans-serif;font-size:12px;color:var(--text);outline:none;transition:border-color .13s;width:100%}
+.ci:focus{border-color:var(--accent)}
+select.ci{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='5'%3E%3Cpath d='M0 0l5 5 5-5z' fill='%2368655f'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 7px center;cursor:pointer}
+.csl{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:var(--border);outline:none;cursor:pointer}
+.csl::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.csl::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid #fff}
+.cv{font-family:'DM Mono',monospace;font-size:10.5px;color:var(--text-m);min-width:26px;text-align:right;flex-shrink:0}
+.tog{position:relative;display:inline-block;width:34px;height:18px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.togs{position:absolute;cursor:pointer;inset:0;background:var(--border);border-radius:18px;transition:.18s}
+.togs::before{content:'';position:absolute;height:12px;width:12px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tog input:checked+.togs{background:var(--accent)}
+.tog input:checked+.togs::before{transform:translateX(16px)}
+
+/* ── STATS ── */
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sc{background:var(--panel-alt);border:1px solid var(--border-light);border-radius:var(--r);padding:7px 9px}
+.scl{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-m);font-weight:700;margin-bottom:1px}
+.scv{font-family:'DM Mono',monospace;font-size:13px;font-weight:500;color:var(--text)}
+.ir{display:flex;justify-content:space-between;padding:2px 0;font-size:11px;border-bottom:1px solid var(--border-light)}
+.ir:last-child{border-bottom:none}
+.ik{color:var(--text-s)}
+.iv{font-family:'DM Mono',monospace;color:var(--text);font-size:10.5px}
+.sdiv{height:1px;background:var(--border-light);margin:7px 0}
+.bsm{height:26px;padding:0 10px;border:1px solid var(--border);border-radius:var(--r);background:transparent;font-family:'Nunito Sans',sans-serif;font-size:12px;font-weight:600;color:var(--text-s);cursor:pointer;transition:all .13s;display:inline-flex;align-items:center;gap:5px}
+.bsm:hover{background:var(--panel-alt);color:var(--text)}
+.bsm.ac{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bsm.ac:hover{background:var(--accent-h)}
+.bsm.full{width:100%;justify-content:center}
+.nf{padding:18px 10px;text-align:center;color:var(--text-m);font-size:12px;line-height:1.8}
+
+/* ── DROP OVERLAY ── */
+#dov{display:none;position:fixed;inset:0;background:rgba(26,124,90,.1);border:3px dashed var(--accent);z-index:1000;align-items:center;justify-content:center;pointer-events:none}
+#dov.on{display:flex}
+.dovm{background:var(--panel);border-radius:16px;padding:30px 44px;text-align:center;box-shadow:var(--sh-m)}
+.dovic{font-size:44px;margin-bottom:10px}
+.dovt{font-family:'Sora',sans-serif;font-size:19px;font-weight:700;color:var(--text);margin-bottom:5px}
+.dovs{color:var(--text-s);font-size:12.5px}
+
+/* ── PROGRESS MODAL ── */
+#pgm{display:none;position:fixed;inset:0;background:rgba(25,24,23,.5);z-index:500;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#pgm.on{display:flex}
+.pgc{background:var(--panel);border-radius:12px;padding:26px 30px;width:400px;box-shadow:var(--sh-m)}
+.pgt{font-family:'Sora',sans-serif;font-size:15.5px;font-weight:700;margin-bottom:4px}
+.pgf{font-size:11px;color:var(--text-s);margin-bottom:16px;font-family:'DM Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgtr{height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:9px}
+.pgf2{height:100%;background:var(--accent);border-radius:3px;transition:width .25s;width:0%}
+.pgst{display:flex;justify-content:space-between;font-family:'DM Mono',monospace;font-size:10.5px;color:var(--text-m);margin-bottom:14px}
+.cancbtn{width:100%;height:32px;border:1px solid var(--border);border-radius:var(--r);background:transparent;font-family:'Nunito Sans',sans-serif;font-size:12.5px;font-weight:600;color:var(--text-s);cursor:pointer;transition:all .13s}
+.cancbtn:hover{background:var(--red-d);color:var(--red);border-color:var(--red)}
+
+/* ── VIEWPORT UI ── */
+#vptr{position:absolute;top:11px;right:11px;display:flex;flex-direction:column;gap:5px;z-index:10}
+#vpbl{position:absolute;bottom:11px;left:11px;z-index:10}
+#vpbr{position:absolute;bottom:11px;right:11px;z-index:10}
+.vbt{width:31px;height:31px;background:rgba(255,255,255,.13);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:var(--r);color:rgba(255,255,255,.82);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .13s;font-family:'DM Mono',monospace}
+.vbt:hover{background:rgba(255,255,255,.23);color:#fff}
+.vbt.act{background:rgba(26,124,90,.7);color:#fff;border-color:rgba(26,124,90,.5)}
+.cbadge{background:rgba(0,0,0,.55);color:rgba(255,255,255,.75);font-family:'DM Mono',monospace;font-size:10px;padding:3px 9px;border-radius:4px;pointer-events:none;min-width:190px}
+.fpsbdg{background:rgba(0,0,0,.5);color:rgba(255,255,255,.65);font-family:'DM Mono',monospace;font-size:10px;padding:2px 8px;border-radius:4px;pointer-events:none}
+#es{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;pointer-events:none}
+.esico{width:76px;height:76px;border:2px dashed rgba(255,255,255,.22);border-radius:50%;display:flex;align-items:center;justify-content:center}
+.est{font-family:'Sora',sans-serif;font-size:17px;font-weight:700;color:rgba(255,255,255,.6)}
+.ess{font-size:12px;color:rgba(255,255,255,.35);text-align:center;max-width:270px;line-height:1.7}
+#toolbdg{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(26,124,90,.88);color:#fff;font-size:11.5px;font-weight:700;padding:5px 15px;border-radius:20px;backdrop-filter:blur(8px);pointer-events:none;white-space:nowrap;z-index:10}
+.mlc{position:absolute;background:rgba(0,0,0,.75);color:#fff;font-family:'DM Mono',monospace;font-size:10.5px;padding:2px 7px;border-radius:4px;pointer-events:none;transform:translate(-50%,-110%);white-space:nowrap;z-index:20}
+#notif{position:fixed;bottom:36px;right:14px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:9px 15px;box-shadow:var(--sh-m);font-size:12.5px;z-index:2000;max-width:310px;transform:translateX(340px);transition:transform .28s;border-left:3px solid var(--text-m)}
+#notif.on{transform:translateX(0)}
+#notif.ok{border-left-color:var(--accent)}
+#notif.er{border-left-color:var(--red)}
+#notif.wn{border-left-color:var(--amber)}
+
+/* ── CLIP CONTROLS ── */
+.caxr{display:flex;align-items:center;gap:6px;padding:3px 0}
+.caxl{font-family:'DM Mono',monospace;font-size:11px;font-weight:500;min-width:12px;color:var(--text-s)}
+
+/* ── COLOR SWATCH ── */
+.cs{width:22px;height:22px;border-radius:4px;border:1px solid var(--border);cursor:pointer;padding:0;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.cs input[type=color]{opacity:0;width:28px;height:28px;cursor:pointer;border:none;position:relative;left:-3px;top:-3px}
+
+/* ── AXIS LABELS ── */
+.axislab{position:absolute;font-family:'DM Mono',monospace;font-size:9.5px;font-weight:500;pointer-events:none;z-index:5}
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<header id="hdr">
+  <div class="brand">
+    <div class="brand-logo">5D</div>
+    <div class="brand-name"><span>5DGeo</span> Cloud View</div>
+  </div>
+  <div class="hdrsep"></div>
+  <div class="toolbar">
+    <div class="tbg">
+      <button class="tb pri" onclick="document.getElementById('fi').click()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        Load File
+      </button>
+      <button class="tb" onclick="clearAll()" title="Clear all">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+        Clear
+      </button>
+    </div>
+    <div class="tbg">
+      <button class="tb" id="btn-orbit" onclick="setTool('orbit')" title="Navigate (O)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 010 20M2 12h20"/></svg>
+        Navigate
+      </button>
+      <button class="tb" id="btn-measure-dist" onclick="setTool('measure-dist')" title="Measure Distance (M)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="12" x2="22" y2="12"/><polyline points="6 8 2 12 6 16"/><polyline points="18 8 22 12 18 16"/></svg>
+        Distance
+      </button>
+      <button class="tb" id="btn-measure-area" onclick="setTool('measure-area')" title="Area (A)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 20 3 4 13 2 21 6 21 20 13 22"/></svg>
+        Area
+      </button>
+      <button class="tb" id="btn-pick" onclick="setTool('pick')" title="Pick Point (P)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l4 10-4-2-4 2z"/><line x1="12" y1="10" x2="12" y2="22"/></svg>
+        Pick
+      </button>
+    </div>
+    <div class="tbg">
+      <button class="tb" id="btn-clip" onclick="clickClipToggle()" title="Clipping Planes (C)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+        Clip
+      </button>
+      <button class="tb" onclick="fitToView()" title="Fit to view (F)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        Fit View
+      </button>
+    </div>
+    <div class="tbg">
+      <button class="tb" onclick="takeScreenshot()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Screenshot
+      </button>
+      <button class="tb" onclick="exportXYZ()" title="Export visible points as XYZ">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Export
+      </button>
+    </div>
+  </div>
+  <input type="file" id="fi" multiple accept=".e57,.las,.laz,.pcd,.ply,.xyz,.asc,.csv" style="display:none" onchange="handleFileInput(this.files)">
+</header>
+
+<!-- ═══ DROP OVERLAY ═══ -->
+<div id="dov">
+  <div class="dovm">
+    <div class="dovic">🌐</div>
+    <div class="dovt">Drop Point Cloud File</div>
+    <div class="dovs">Supports .e57 · .las · .laz · .pcd · .ply · .xyz · .asc · .csv</div>
+  </div>
+</div>
+
+<!-- ═══ PROGRESS MODAL ═══ -->
+<div id="pgm">
+  <div class="pgc">
+    <div class="pgt" id="pgt">Loading Point Cloud...</div>
+    <div class="pgf" id="pgfn">filename.e57</div>
+    <div class="pgtr"><div class="pgf2" id="pgbar"></div></div>
+    <div class="pgst"><span id="pgpts">0 pts</span><span id="pgpct">0%</span><span id="pgspd">—</span></div>
+    <button class="cancbtn" onclick="cancelLoad()">Cancel Loading</button>
+  </div>
+</div>
+
+<!-- ═══ NOTIFICATION ═══ -->
+<div id="notif"></div>
+
+<!-- ═══ MAIN APP ═══ -->
+<div id="app">
+
+  <!-- LEFT PANEL -->
+  <div id="lp">
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('lay-b')">
+        <span>FILES &amp; LAYERS</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="lay-b">
+        <div id="laylist"><div class="nf">No files loaded.<br>Drop a file or click Load.</div></div>
+        <div style="margin-top:7px;display:flex;gap:5px">
+          <button class="bsm ac full" onclick="document.getElementById('fi').click()">+ Add File</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('nav-b')">
+        <span>CAMERA VIEWS</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="nav-b">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:7px">
+          <button class="bsm" onclick="setCamView('top')" style="justify-content:center">⊤ Top</button>
+          <button class="bsm" onclick="setCamView('front')" style="justify-content:center">Front</button>
+          <button class="bsm" onclick="setCamView('right')" style="justify-content:center">Right</button>
+          <button class="bsm" onclick="setCamView('back')" style="justify-content:center">Back</button>
+          <button class="bsm" onclick="setCamView('left')" style="justify-content:center">Left</button>
+          <button class="bsm" onclick="setCamView('persp')" style="justify-content:center">3D</button>
+        </div>
+        <button class="bsm ac full" onclick="fitToView()">⊡ Fit to All Points</button>
+      </div>
+    </div>
+
+    <div class="ps">
+      <div class="ph col" onclick="toggleSec('key-b')">
+        <span>KEYBOARD SHORTCUTS</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="key-b" style="display:none">
+        <div style="font-size:11.5px;color:var(--text-s);display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:center">
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">F</code><span>Fit to view</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">O</code><span>Orbit mode</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">M</code><span>Measure distance</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">A</code><span>Measure area</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">P</code><span>Pick point</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">C</code><span>Toggle clipping</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">Del</code><span>Remove selected</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">+/−</code><span>Point size</span>
+          <code style="background:var(--panel-alt);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;font-size:10px;text-align:center">Esc</code><span>Cancel / Orbit</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="flex:1"></div>
+
+    <div class="ps" style="border-top:1px solid var(--border-light);border-bottom:none">
+      <div class="pb" style="font-size:10.5px;color:var(--text-m);text-align:center;padding:8px">
+        5DGeo Cloud View v1.0 · Supports .e57 .las .pcd .ply .xyz .csv
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEWPORT -->
+  <div id="vp">
+    <canvas id="canvas"></canvas>
+
+    <!-- Empty state -->
+    <div id="es">
+      <div class="esico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.42)" stroke-width="1.5"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+      </div>
+      <div class="est">No Point Cloud Loaded</div>
+      <div class="ess">Drop a file here or click Load File<br>.e57 · .las · .pcd · .ply · .xyz · .asc · .csv</div>
+    </div>
+
+    <!-- View buttons -->
+    <div id="vptr">
+      <button class="vbt" onclick="setCamView('top')" title="Top view">⊤</button>
+      <button class="vbt" onclick="setCamView('front')" title="Front view">F</button>
+      <button class="vbt" onclick="setCamView('right')" title="Right view">R</button>
+      <button class="vbt" onclick="fitToView()" title="Fit to view (F)">⊡</button>
+    </div>
+
+    <div id="vpbl"><div class="cbadge" id="cpdisp">X: —   Y: —   Z: —</div></div>
+    <div id="vpbr"><div class="fpsbdg" id="fpsdisp">— FPS</div></div>
+    <div id="toolbdg"></div>
+    <div id="mlcont" style="position:absolute;inset:0;pointer-events:none;z-index:15"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div id="rp">
+
+    <!-- Appearance -->
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('app-b')">
+        <span>APPEARANCE</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="app-b">
+        <div class="cr">
+          <span class="cl">Color Mode</span>
+          <select class="ci" id="colormode" onchange="setColorMode(+this.value)">
+            <option value="0">Elevation (Height)</option>
+            <option value="1">Intensity</option>
+            <option value="2">RGB (if available)</option>
+            <option value="3">Classification</option>
+            <option value="4">Uniform Color</option>
+          </select>
+        </div>
+        <div class="cr" id="ucrow" style="display:none">
+          <span class="cl">Color</span>
+          <label class="cs"><input type="color" id="ucol" value="#f0f0f0" oninput="setUniformColor(this.value)"></label>
+        </div>
+        <div class="sdiv"></div>
+        <div class="cr">
+          <span class="cl">Point Size</span>
+          <input type="range" class="csl" id="ptsz" min="0.5" max="12" step="0.5" value="2" oninput="setPointSize(+this.value)">
+          <span class="cv" id="ptszv">2</span>
+        </div>
+        <div class="cr">
+          <span class="cl">Opacity</span>
+          <input type="range" class="csl" id="ptop" min="0.05" max="1" step="0.05" value="1" oninput="setOpacity(+this.value)">
+          <span class="cv" id="ptopv">1.0</span>
+        </div>
+        <div class="sdiv"></div>
+        <div class="cr">
+          <span class="cl">Background</span>
+          <label class="cs"><input type="color" id="bgcol" value="#191817" oninput="setBg(this.value)"></label>
+        </div>
+        <div class="cr">
+          <span class="cl">Show Grid</span>
+          <label class="tog"><input type="checkbox" id="showgrid" checked onchange="setGrid(this.checked)"><span class="togs"></span></label>
+        </div>
+        <div class="cr">
+          <span class="cl">Size Attenuation</span>
+          <label class="tog"><input type="checkbox" id="atten" checked onchange="setAtten(this.checked)"><span class="togs"></span></label>
+        </div>
+        <div class="cr">
+          <span class="cl">Circular Points</span>
+          <label class="tog"><input type="checkbox" id="circ" checked onchange="setCircular(this.checked)"><span class="togs"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Performance -->
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('perf-b')">
+        <span>PERFORMANCE</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="perf-b">
+        <div class="cr">
+          <span class="cl w">Point Budget</span>
+          <select class="ci" id="budget" onchange="settings.pointBudget=+this.value">
+            <option value="500000">500 K</option>
+            <option value="1000000">1 M</option>
+            <option value="2000000">2 M</option>
+            <option value="5000000" selected>5 M (default)</option>
+            <option value="10000000">10 M</option>
+            <option value="20000000">20 M</option>
+            <option value="50000000">50 M (high GPU)</option>
+          </select>
+        </div>
+        <div class="cr">
+          <span class="cl w">Decimation</span>
+          <select class="ci" id="decim" onchange="settings.decimation=+this.value">
+            <option value="1">None — load all</option>
+            <option value="2">1 in 2</option>
+            <option value="5">1 in 5</option>
+            <option value="10">1 in 10</option>
+            <option value="20">1 in 20</option>
+            <option value="50">1 in 50</option>
+            <option value="100">1 in 100</option>
+          </select>
+        </div>
+        <div class="cr">
+          <span class="cl w">Render Scale</span>
+          <select class="ci" onchange="renderer.setPixelRatio(devicePixelRatio*+this.value)">
+            <option value="0.5">Low 0.5×</option>
+            <option value="0.75">Medium 0.75×</option>
+            <option value="1" selected>Normal 1×</option>
+            <option value="1.5">High 1.5×</option>
+            <option value="2">Ultra 2×</option>
+          </select>
+        </div>
+        <p style="font-size:10.5px;color:var(--text-m);line-height:1.6;margin-top:5px">For 7–20 GB files, use decimation to stay within GPU memory. Budget = max rendered points. Decimation applies during file parsing.</p>
+      </div>
+    </div>
+
+    <!-- Clipping -->
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('clip-b')">
+        <span>CLIPPING PLANES</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="clip-b">
+        <div class="cr" style="margin-bottom:6px">
+          <span class="cl">Enable Clip</span>
+          <label class="tog"><input type="checkbox" id="cliptog" onchange="applyClipToggle(this.checked)"><span class="togs"></span></label>
+        </div>
+        <div id="clipctrls" style="opacity:.4;pointer-events:none;transition:opacity .2s">
+          <div style="font-size:10.5px;color:var(--text-m);margin-bottom:6px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;align-items:center">
+            <span style="font-family:'DM Mono',monospace;font-size:10px;font-weight:500">—</span>
+            <span style="text-align:center;font-weight:700">Min</span>
+            <span style="text-align:center;font-weight:700">Max</span>
+          </div>
+          <div class="caxr">
+            <span class="caxl" style="color:#e05050">X</span>
+            <input type="range" class="csl" id="cxn" min="-500" max="500" value="-500" step="1" oninput="updateClip()">
+            <input type="range" class="csl" id="cxp" min="-500" max="500" value="500" step="1" oninput="updateClip()">
+          </div>
+          <div class="caxr">
+            <span class="caxl" style="color:#50a050">Y</span>
+            <input type="range" class="csl" id="cyn" min="-500" max="500" value="-500" step="1" oninput="updateClip()">
+            <input type="range" class="csl" id="cyp" min="-500" max="500" value="500" step="1" oninput="updateClip()">
+          </div>
+          <div class="caxr">
+            <span class="caxl" style="color:#5070e0">Z</span>
+            <input type="range" class="csl" id="czn" min="-500" max="500" value="-500" step="1" oninput="updateClip()">
+            <input type="range" class="csl" id="czp" min="-500" max="500" value="500" step="1" oninput="updateClip()">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px">
+            <button class="bsm" onclick="fitClipToData()">Fit to Data</button>
+            <button class="bsm" onclick="resetClip()">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Statistics -->
+    <div class="ps">
+      <div class="ph" onclick="toggleSec('stat-b')">
+        <span>STATISTICS</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="pb" id="stat-b">
+        <div class="sg">
+          <div class="sc"><div class="scl">Total Points</div><div class="scv" id="st-total">—</div></div>
+          <div class="sc"><div class="scl">Layers</div><div class="scv" id="st-layers">0</div></div>
+          <div class="sc"><div class="scl">FPS</div><div class="scv" id="st-fps">—</div></div>
+          <div class="sc"><div class="scl">GPU Memory</div><div class="scv" id="st-mem">—</div></div>
+        </div>
+        <div style="margin-top:8px" id="boundsinfo"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px">
+          <button class="bsm" onclick="copyStats()">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Copy Stats
+          </button>
+          <button class="bsm" onclick="exportXYZ()">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Export XYZ
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Picked Point -->
+    <div class="ps" id="picksec" style="display:none">
+      <div class="ph">
+        <span>PICKED POINT</span>
+        <button class="ibt" onclick="clearPick()" title="Clear pick">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="pb" id="pickbody"></div>
+    </div>
+
+    <!-- Measurements -->
+    <div class="ps" id="measec" style="display:none">
+      <div class="ph">
+        <span>MEASUREMENTS</span>
+        <button class="ibt del" onclick="clearMeasurements()" title="Clear all measurements">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+        </button>
+      </div>
+      <div class="pb" id="meabody"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ STATUS BAR ═══ -->
+<div id="sb">
+  <div class="si">
+    <div class="sdot idle" id="sdot"></div>
+    <span id="stxt">Ready</span>
+  </div>
+  <div class="si">
+    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+    <span id="spts">0 points</span>
+  </div>
+  <div class="si">
+    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/></svg>
+    <span id="smem">—</span>
+  </div>
+  <div class="si" style="margin-left:auto">
+    <span id="stool">Tool: Navigate</span>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════════════
+const LAYER_COLORS = ['#2d7d5c','#c47d1a','#1a5ca8','#9c3c8a','#c43c3c','#1a8c7c','#7c7c1a'];
+const CLASS_NAMES = {0:'Unclassified',1:'Unassigned',2:'Ground',3:'Low Veg',4:'Med Veg',5:'High Veg',6:'Building',7:'Low Point',8:'Model Key',9:'Water',10:'Rail',11:'Road Surface',12:'Bridge Deck',13:'Wire Guard',14:'Wire Conductor',15:'Transmission Tower',16:'Wire Connector',17:'Bridge Deck',18:'High Noise'};
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let scene, camera, renderer, controls, animFrameId;
+let gridHelper, axesHelper;
+let currentTool = 'orbit';
+let cancelLoading = false;
+let loadStart = 0;
+
+const pcs = []; // {id,name,mesh,meta,visible,color,count,hasI,hasRGB,hasCls,bounds}
+let selId = null;
+const measurements = [];
+let mPts = []; // current measure points (3D)
+let mSpheres = [], mLines = [], mPrevLine = null;
+let pickSphere = null;
+
+const settings = {
+  pointSize: 2, colorMode: 0, pointBudget: 5e6, decimation: 1,
+  opacity: 1, attenuate: true, circular: true,
+  uniformColor: new THREE.Color(0.94, 0.94, 0.94),
+};
+
+// Clipping
+let clipping = false;
+const clipPlanes = [
+  new THREE.Plane(new THREE.Vector3( 1,0,0), 500),
+  new THREE.Plane(new THREE.Vector3(-1,0,0), 500),
+  new THREE.Plane(new THREE.Vector3(0, 1,0), 500),
+  new THREE.Plane(new THREE.Vector3(0,-1,0), 500),
+  new THREE.Plane(new THREE.Vector3(0,0, 1), 500),
+  new THREE.Plane(new THREE.Vector3(0,0,-1), 500),
+];
+
+// FPS
+let fps = 0, frameCount = 0, lastFpsTime = 0;
+
+// ═══════════════════════════════════════════════════════════════
+// THREE.JS SETUP
+// ═══════════════════════════════════════════════════════════════
+function initScene() {
+  const canvas = document.getElementById('canvas');
+  const vp = document.getElementById('vp');
+
+  renderer = new THREE.WebGLRenderer({canvas, antialias:false, preserveDrawingBuffer:true, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.localClippingEnabled = true;
+  renderer.setClearColor(0x191817);
+  renderer.setSize(vp.clientWidth, vp.clientHeight);
+
+  scene = new THREE.Scene();
+
+  camera = new THREE.PerspectiveCamera(58, vp.clientWidth/vp.clientHeight, 0.0001, 1e6);
+  camera.position.set(0, -50, 30);
+  camera.up.set(0, 0, 1);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.0001;
+  controls.maxDistance = 1e5;
+  controls.mouseButtons = {LEFT:THREE.MOUSE.ROTATE, MIDDLE:THREE.MOUSE.DOLLY, RIGHT:THREE.MOUSE.PAN};
+
+  gridHelper = new THREE.GridHelper(2000, 200, 0x333330, 0x252522);
+  gridHelper.rotation.x = Math.PI/2;
+  scene.add(gridHelper);
+
+  const axesMat = [
+    new THREE.LineBasicMaterial({color:0xcc3333}),
+    new THREE.LineBasicMaterial({color:0x33aa33}),
+    new THREE.LineBasicMaterial({color:0x3355cc}),
+  ];
+  axesHelper = new THREE.AxesHelper(5);
+  scene.add(axesHelper);
+
+  window.addEventListener('resize', onResize);
+  onResize();
+  renderLoop();
+}
+
+// ── SHADERS ──
+const VS = `
+attribute float intensity;
+attribute vec3 rgb;
+attribute float cls;
+uniform float uSz;uniform int uMode;
+uniform float uMinZ;uniform float uMaxZ;uniform float uMinI;uniform float uMaxI;
+uniform vec3 uUniCol;uniform float uOpacity;uniform int uAtten;uniform float uVH;
+varying vec3 vCol;varying float vOp;
+
+vec3 elevRamp(float t){
+  t=clamp(t,0.,1.);
+  vec3 c0=vec3(.04,.18,.38),c1=vec3(.08,.52,.48),c2=vec3(.58,.82,.33),c3=vec3(.95,.88,.32),c4=vec3(.85,.33,.18);
+  if(t<.25)return mix(c0,c1,t/.25);
+  if(t<.5) return mix(c1,c2,(t-.25)/.25);
+  if(t<.75)return mix(c2,c3,(t-.5)/.25);
+  return mix(c3,c4,(t-.75)/.25);
+}
+
+vec3 clsCol(float c){
+  int ci=int(c);
+  if(ci<=1)return vec3(.5,.5,.5);
+  if(ci==2)return vec3(.62,.31,.17);
+  if(ci==3)return vec3(.43,.70,.23);
+  if(ci==4)return vec3(.23,.54,.17);
+  if(ci==5)return vec3(.06,.37,.06);
+  if(ci==6)return vec3(.17,.44,.84);
+  if(ci==7)return vec3(.80,.18,.18);
+  if(ci==9)return vec3(.18,.64,.90);
+  if(ci==10)return vec3(.88,.58,.18);
+  if(ci==11)return vec3(.82,.82,.82);
+  if(ci==12)return vec3(.88,.38,.78);
+  if(ci==13||ci==14||ci==15)return vec3(.98,.85,.18);
+  return vec3(.65,.65,.65);
+}
+
+void main(){
+  vec4 mv=modelViewMatrix*vec4(position,1.);
+  float sz=uSz;
+  if(uAtten==1){sz=uSz*(uVH*.0012)/(-mv.z);sz=clamp(sz*290.,1.,80.);}
+  gl_PointSize=sz;
+  gl_Position=projectionMatrix*mv;
+
+  float nz=(uMaxZ>uMinZ)?(position.z-uMinZ)/(uMaxZ-uMinZ):.5;
+  float ni=(uMaxI>uMinI)?(intensity-uMinI)/(uMaxI-uMinI):.5;
+
+  if(uMode==0)vCol=elevRamp(nz);
+  else if(uMode==1)vCol=vec3(ni);
+  else if(uMode==2)vCol=rgb;
+  else if(uMode==3)vCol=clsCol(cls);
+  else vCol=uUniCol;
+
+  vOp=uOpacity;
+}`;
+
+const FS = `
+uniform int uCirc;
+varying vec3 vCol;varying float vOp;
+void main(){
+  if(uCirc==1){
+    vec2 c=gl_PointCoord-.5;
+    if(dot(c,c)>.25)discard;
+    float a=smoothstep(.5,.28,length(c));
+    gl_FragColor=vec4(vCol,a*vOp);
+  }else{
+    gl_FragColor=vec4(vCol,vOp);
+  }
+}`;
+
+function mkMat() {
+  const m = new THREE.ShaderMaterial({
+    uniforms:{
+      uSz:{value:2}, uMode:{value:0}, uMinZ:{value:0}, uMaxZ:{value:100},
+      uMinI:{value:0}, uMaxI:{value:1}, uUniCol:{value:new THREE.Color(.94,.94,.94)},
+      uOpacity:{value:1}, uAtten:{value:1}, uVH:{value:600}, uCirc:{value:1}
+    },
+    vertexShader:VS, fragmentShader:FS, transparent:true, depthWrite:false
+  });
+  m.clippingPlanes = clipping ? clipPlanes : [];
+  return m;
+}
+
+function applySettingsToAll() {
+  pcs.forEach(pc => {
+    const u = pc.mesh.material.uniforms;
+    u.uSz.value = settings.pointSize;
+    u.uMode.value = settings.colorMode;
+    u.uOpacity.value = settings.opacity;
+    u.uAtten.value = settings.attenuate ? 1 : 0;
+    u.uUniCol.value = settings.uniformColor;
+    u.uCirc.value = settings.circular ? 1 : 0;
+  });
+}
+
+function renderLoop() {
+  animFrameId = requestAnimationFrame(renderLoop);
+  controls.update();
+  // FPS
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    fps = Math.round(frameCount * 1000 / (now - lastFpsTime));
+    frameCount = 0; lastFpsTime = now;
+    document.getElementById('fpsdisp').textContent = fps + ' FPS';
+    document.getElementById('st-fps').textContent = fps;
+  }
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  const vp = document.getElementById('vp');
+  const w = vp.clientWidth, h = vp.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  pcs.forEach(pc => { pc.mesh.material.uniforms.uVH.value = h; });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// POINT CLOUD MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+function addPC(name, pos, inten, cols, clsArr, meta) {
+  const n = pos.length / 3;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('intensity', new THREE.BufferAttribute(inten || new Float32Array(n).fill(.5), 1));
+  geo.setAttribute('rgb', new THREE.BufferAttribute(cols || new Float32Array(n*3).fill(.7), 3));
+  geo.setAttribute('cls', new THREE.BufferAttribute(clsArr || new Float32Array(n).fill(1), 1));
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+
+  const mat = mkMat();
+  const bb = geo.boundingBox;
+  const bounds = {x0:bb.min.x,x1:bb.max.x, y0:bb.min.y,y1:bb.max.y, z0:bb.min.z,z1:bb.max.z};
+  mat.uniforms.uMinZ.value = bounds.z0; mat.uniforms.uMaxZ.value = bounds.z1;
+  mat.uniforms.uSz.value = settings.pointSize;
+  mat.uniforms.uMode.value = settings.colorMode;
+  mat.uniforms.uOpacity.value = settings.opacity;
+  mat.uniforms.uAtten.value = settings.attenuate ? 1 : 0;
+  mat.uniforms.uUniCol.value = settings.uniformColor;
+  mat.uniforms.uCirc.value = settings.circular ? 1 : 0;
+  mat.uniforms.uVH.value = document.getElementById('vp').clientHeight;
+
+  if (inten) {
+    let mn = Infinity, mx = -Infinity;
+    for (let i=0;i<inten.length;i++){mn=Math.min(mn,inten[i]);mx=Math.max(mx,inten[i]);}
+    mat.uniforms.uMinI.value = mn; mat.uniforms.uMaxI.value = mx;
+  }
+
+  const mesh = new THREE.Points(geo, mat);
+  scene.add(mesh);
+
+  const id = Date.now() + Math.random();
+  const color = LAYER_COLORS[pcs.length % LAYER_COLORS.length];
+  const pcObj = {id, name, mesh, meta, visible:true, color, count:n, bounds,
+    hasI:!!inten, hasRGB:!!(cols&&cols.length===n*3), hasCls:!!(clsArr&&clsArr.length===n)};
+  pcs.push(pcObj);
+
+  updateLayersList(); updateStats(); updateClipRanges();
+  if (pcs.length === 1) { fitToView(); document.getElementById('es').style.display = 'none'; }
+  return pcObj;
+}
+
+function removePC(id) {
+  const i = pcs.findIndex(p=>p.id===id);
+  if (i<0) return;
+  const pc = pcs[i];
+  scene.remove(pc.mesh);
+  pc.mesh.geometry.dispose();
+  pc.mesh.material.dispose();
+  pcs.splice(i, 1);
+  if (selId === id) selId = null;
+  updateLayersList(); updateStats();
+  if (pcs.length === 0) document.getElementById('es').style.display = 'flex';
+}
+
+function toggleVis(id) {
+  const pc = pcs.find(p=>p.id===id);
+  if (!pc) return;
+  pc.visible = !pc.visible;
+  pc.mesh.visible = pc.visible;
+  updateLayersList();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FILE LOADING DISPATCHER
+// ═══════════════════════════════════════════════════════════════
+function handleFileInput(files) {
+  Array.from(files).forEach(f => loadFile(f));
+}
+
+async function loadFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  const ok = ['e57','las','laz','pcd','ply','xyz','asc','csv'];
+  if (!ok.includes(ext)) { notify(`Unsupported format: .${ext}`, 'er'); return; }
+  if (ext === 'laz') notify('LAZ: Attempting parse (compression support may be limited)', 'wn');
+
+  showProg(file.name);
+  cancelLoading = false;
+  loadStart = performance.now();
+
+  try {
+    let res;
+    if (ext==='e57') res = await parseE57(file);
+    else if (ext==='las'||ext==='laz') res = await parseLAS(file);
+    else if (ext==='pcd') res = await parsePCD(file);
+    else if (ext==='ply') res = await parsePLY(file);
+    else if (ext==='xyz'||ext==='asc') res = await parseXYZASC(file);
+    else if (ext==='csv') res = await parseCSV(file);
+
+    if (!res || cancelLoading) { hideProg(); return; }
+    addPC(file.name, res.positions, res.intensities, res.colors, res.classifications, res.meta);
+    hideProg();
+    notify(`Loaded ${fmtN(res.count)} pts from ${file.name}`, 'ok');
+  } catch(e) {
+    hideProg();
+    notify(`Error: ${e.message}`, 'er');
+    console.error(e);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// E57 PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parseE57(file) {
+  setPgt('Reading E57 header...');
+  const hdrbuf = await sliceFile(file, 0, 48);
+  const dv = new DataView(hdrbuf);
+  const sig = new TextDecoder().decode(new Uint8Array(hdrbuf,0,8));
+  if (sig !== 'ASTM-E57') throw new Error(`Invalid E57 signature: "${sig}"`);
+
+  const maj = dv.getUint32(8,true), min = dv.getUint32(12,true);
+  const xmlPhysOff  = readU64(dv, 24);
+  const xmlLogLen   = readU64(dv, 32);
+  const pageSize    = readU64(dv, 40);
+  const dpg         = pageSize - 4; // data per page
+
+  setPgt(`E57 v${maj}.${min} — Extracting XML...`);
+  const xmlBytes = await e57LogicalSection(file, xmlPhysOff, xmlLogLen, pageSize, dpg);
+  const xmlStr = new TextDecoder('utf-8').decode(xmlBytes);
+
+  const xdoc = new DOMParser().parseFromString(xmlStr, 'text/xml');
+  if (xdoc.querySelector('parsererror')) throw new Error('E57 XML parse failed');
+
+  const data3D = xdoc.querySelector('data3D');
+  if (!data3D) throw new Error('No data3D in E57');
+  const scans = [...data3D.querySelectorAll(':scope > vectorChild')];
+  if (!scans.length) throw new Error('No scans in E57 file');
+
+  setPgt(`Found ${scans.length} scan(s)`);
+
+  const allPos = [], allInt = [], allCol = [];
+  let hasI=false, hasC=false;
+  const maxPts = settings.pointBudget;
+  const decim = settings.decimation;
+
+  for (let si=0; si<scans.length; si++) {
+    if (cancelLoading) break;
+    if (allPos.length/3 >= maxPts) break;
+
+    const scan = scans[si];
+    setPgt(`Scan ${si+1}/${scans.length}...`);
+
+    const ptsEl = scan.querySelector('points');
+    if (!ptsEl) continue;
+
+    const fileOff = parseInt(ptsEl.getAttribute('fileOffset')||'0');
+    const recCnt  = parseInt(ptsEl.getAttribute('recordCount')||'0');
+    if (!recCnt) continue;
+
+    const proto = ptsEl.querySelector('prototype');
+    const fields = e57ParseProto(proto);
+
+    const rem = maxPts - allPos.length/3;
+    const r = await e57ReadCV(file, fileOff, recCnt, fields, pageSize, dpg, rem, decim,
+      (pct, pts) => setProg(pct * (si+1)/scans.length, pts + allPos.length/3));
+
+    if (r) {
+      allPos.push(...r.pos);
+      if (r.int) { allInt.push(...r.int); hasI=true; }
+      if (r.col) { allCol.push(...r.col); hasC=true; }
+    }
+  }
+
+  if (!allPos.length) throw new Error('No XYZ data read from E57');
+  const count = allPos.length/3;
+  return {
+    positions: new Float32Array(allPos),
+    intensities: hasI ? new Float32Array(allInt) : null,
+    colors: hasC ? new Float32Array(allCol) : null,
+    classifications: null,
+    meta: {format:'E57', version:`${maj}.${min}`, scans:scans.length},
+    count
+  };
+}
+
+function e57ParseProto(el) {
+  if (!el) return [];
+  return [...el.children].map(c => {
+    const f = {
+      name: c.tagName.toLowerCase(),
+      type: c.getAttribute('type'),
+      prec: c.getAttribute('precision'),
+      min: c.hasAttribute('minimum') ? +c.getAttribute('minimum') : undefined,
+      max: c.hasAttribute('maximum') ? +c.getAttribute('maximum') : undefined,
+      scale: +(c.getAttribute('scale')||1),
+      offset: +(c.getAttribute('offset')||0),
+    };
+    if (f.type==='Float') f.bpv = f.prec==='single' ? 4 : 8;
+    else if (f.type==='Integer'||f.type==='ScaledInteger') {
+      const range = (f.max!=null&&f.min!=null) ? f.max-f.min : 255;
+      const bits = range>0 ? Math.ceil(Math.log2(range+1)) : 8;
+      f.bpv = Math.ceil(bits/8);
+    } else f.bpv = 8;
+    return f;
+  });
+}
+
+async function e57LogicalSection(file, physOff, logLen, pageSize, dpg) {
+  // physOff must be page-aligned. Strip CRC (last 4 bytes of each page).
+  const result = new Uint8Array(logLen);
+  let logPos = 0, pg = 0;
+  while (logPos < logLen) {
+    const toCopy = Math.min(dpg, logLen - logPos);
+    const chunk = new Uint8Array(await sliceFile(file, physOff + pg*pageSize, toCopy));
+    result.set(chunk, logPos);
+    logPos += toCopy; pg++;
+  }
+  return result;
+}
+
+async function e57LogChunk(file, sectBase, logOff, len, pageSize, dpg) {
+  // Read `len` logical bytes at logOff within section at sectBase
+  const result = new Uint8Array(len);
+  let done = 0, cur = logOff;
+  while (done < len) {
+    const pg = Math.floor(cur / dpg);
+    const withinPg = cur % dpg;
+    const avail = Math.min(dpg - withinPg, len - done);
+    const physOff = sectBase + pg*pageSize + withinPg;
+    const chunk = new Uint8Array(await sliceFile(file, physOff, avail));
+    result.set(chunk, done);
+    done += avail; cur += avail;
+  }
+  return result;
+}
+
+async function e57ReadCV(file, physOff, recCnt, fields, pageSize, dpg, maxPts, decim, onProg) {
+  // Read CompressedVector section header (24 logical bytes from physOff)
+  const hdr = await e57LogicalSection(file, physOff, 32, pageSize, dpg);
+  const hdv = new DataView(hdr.buffer);
+  if (hdv.getUint8(0) !== 1) throw new Error(`E57: Expected CV section id=1, got ${hdv.getUint8(0)}`);
+  const dataPO = readU64(hdv, 16); // physical offset of data sub-section
+
+  const xiF = fields.findIndex(f=>f.name==='cartesianx');
+  const yiF = fields.findIndex(f=>f.name==='cartesiany');
+  const ziF = fields.findIndex(f=>f.name==='cartesianz');
+  const iiF = fields.findIndex(f=>f.name==='intensity');
+  const riF = fields.findIndex(f=>f.name==='colorred');
+  const giF = fields.findIndex(f=>f.name==='colorgreen');
+  const biF = fields.findIndex(f=>f.name==='colorblue');
+
+  if (xiF<0||yiF<0||ziF<0) throw new Error('E57: scan missing cartesian XYZ');
+
+  const pos=[], inten=iiF>=0?[]:null, col=(riF>=0&&giF>=0&&biF>=0)?[]:null;
+  let ptRead=0, logOff=0, lastProg=0;
+  const streams = fields.map(()=>({buf: new Uint8Array(0), cur:0}));
+
+  while (ptRead < recCnt) {
+    if (cancelLoading) break;
+    if (pos.length/3 >= maxPts) break;
+
+    // Read packet header 8 bytes
+    const phdr = await e57LogChunk(file, dataPO, logOff, 8, pageSize, dpg);
+    const pdv = new DataView(phdr.buffer);
+    const ptype = pdv.getUint8(0);
+
+    if (ptype === 0) { // data packet
+      const byteCount = pdv.getUint16(2, true) + 1;
+      const inputCount = pdv.getUint16(4, true);
+      const fullPkt = await e57LogChunk(file, dataPO, logOff, byteCount, pageSize, dpg);
+      const fpv = new DataView(fullPkt.buffer);
+
+      const bufLens = [];
+      let off = 6;
+      for (let i=0;i<inputCount;i++) { bufLens.push(fpv.getUint16(off,true)); off+=2; }
+
+      // Append to each stream
+      for (let si=0; si<Math.min(inputCount, fields.length); si++) {
+        const ln = bufLens[si];
+        const existing = streams[si].buf;
+        const nb = new Uint8Array(existing.length - streams[si].cur + ln);
+        nb.set(existing.subarray(streams[si].cur));
+        nb.set(fullPkt.subarray(off, off+ln), existing.length - streams[si].cur);
+        streams[si].buf = nb; streams[si].cur = 0;
+        off += ln;
+      }
+
+      logOff += byteCount;
+
+      // Process complete records
+      while (true) {
+        let canRead = true;
+        for (let fi=0;fi<fields.length;fi++) {
+          if (streams[fi].cur + fields[fi].bpv > streams[fi].buf.length) { canRead=false; break; }
+        }
+        if (!canRead) break;
+
+        if (ptRead % decim === 0 && pos.length/3 < maxPts) {
+          const get = (fi) => e57ReadVal(streams[fi].buf, streams[fi].cur, fields[fi]);
+          pos.push(get(xiF), get(yiF), get(ziF));
+          if (inten) inten.push(get(iiF));
+          if (col) col.push(get(riF)/255, get(giF)/255, get(biF)/255);
+        }
+        for (let fi=0;fi<fields.length;fi++) streams[fi].cur += fields[fi].bpv;
+        ptRead++;
+
+        if (ptRead % 10000 === 0) {
+          onProg(ptRead/recCnt*100, pos.length/3);
+          await tick();
+        }
+      }
+
+    } else if (ptype === 1) { // index packet
+      const bc = pdv.getUint16(2, true) + 1;
+      logOff += bc;
+    } else {
+      const bc = pdv.getUint16(2, true) + 1;
+      if (bc <= 1) break;
+      logOff += bc;
+    }
+  }
+
+  onProg(100, pos.length/3);
+  return {
+    pos,
+    int: inten && inten.length ? inten : null,
+    col: col && col.length ? col : null
+  };
+}
+
+function e57ReadVal(buf, cur, f) {
+  const dv = new DataView(buf.buffer, buf.byteOffset + cur, f.bpv);
+  if (f.type==='Float') return f.prec==='single' ? dv.getFloat32(0,true) : dv.getFloat64(0,true);
+  if (f.type==='Integer') {
+    if (f.bpv===1) return dv.getUint8(0);
+    if (f.bpv===2) return dv.getUint16(0,true);
+    return dv.getUint32(0,true);
+  }
+  if (f.type==='ScaledInteger') {
+    let raw = f.bpv===1 ? dv.getUint8(0) : f.bpv===2 ? dv.getUint16(0,true) : dv.getUint32(0,true);
+    return raw * f.scale + f.offset;
+  }
+  return 0;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LAS / LAZ PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parseLAS(file) {
+  setPgt('Reading LAS header...');
+  const hbuf = await sliceFile(file, 0, 375);
+  const dv = new DataView(hbuf);
+  const sig = new TextDecoder().decode(new Uint8Array(hbuf,0,4));
+  if (sig !== 'LASF') throw new Error(`Invalid LAS signature: "${sig}"`);
+
+  const vmaj = dv.getUint8(24), vmin = dv.getUint8(25);
+  const hdrSz      = dv.getUint16(94, true);
+  const dataOffset = dv.getUint32(96, true);
+  const ptFmt      = dv.getUint8(104);
+  const ptLen      = dv.getUint16(105, true);
+
+  let numPts;
+  const is14 = vmaj===1 && vmin>=4;
+  numPts = is14 ? Number(dv.getBigUint64(111,true)) : dv.getUint32(107,true);
+
+  const xScale=dv.getFloat64(131,true), yScale=dv.getFloat64(139,true), zScale=dv.getFloat64(147,true);
+  const xOff  =dv.getFloat64(155,true), yOff  =dv.getFloat64(163,true), zOff  =dv.getFloat64(171,true);
+
+  setPgt(`LAS ${vmaj}.${vmin} Format${ptFmt} — ${fmtN(numPts)} pts`);
+
+  const hasRGB = [2,3,5,7,8,10].includes(ptFmt);
+  const maxPts = settings.pointBudget;
+  const step = Math.max(settings.decimation, Math.ceil(numPts / maxPts));
+  const estN = Math.ceil(numPts / step);
+
+  const pos = new Float32Array(estN*3);
+  const inten = new Float32Array(estN);
+  const clsA = new Float32Array(estN);
+  let colA = hasRGB ? new Float32Array(estN*3) : null;
+
+  // Compute center from sample
+  const sn = Math.min(500, numPts);
+  let cx=0,cy=0,cz=0;
+  const sbuf = new Uint8Array(await sliceFile(file, dataOffset, sn*ptLen));
+  for (let i=0;i<sn;i++) {
+    const sv = new DataView(sbuf.buffer, i*ptLen, ptLen);
+    cx += sv.getInt32(0,true)*xScale+xOff;
+    cy += sv.getInt32(4,true)*yScale+yOff;
+    cz += sv.getInt32(8,true)*zScale+zOff;
+  }
+  if (sn>0){cx/=sn;cy/=sn;cz/=sn;}
+
+  const CHUNK = Math.floor(2e6 / ptLen) * ptLen;
+  let fOff=dataOffset, ptRead=0, ptIdx=0, lastProg=0;
+
+  while (ptRead<numPts && ptIdx<estN) {
+    if (cancelLoading) break;
+    const chPts = Math.min(Math.floor(CHUNK/ptLen), numPts-ptRead);
+    const chunk = new Uint8Array(await sliceFile(file, fOff, chPts*ptLen));
+
+    for (let i=0;i<chPts&&ptIdx<estN;i++) {
+      if ((ptRead+i)%step!==0) continue;
+      const pdv = new DataView(chunk.buffer, i*ptLen, ptLen);
+      pos[ptIdx*3  ] = pdv.getInt32(0,true)*xScale+xOff-cx;
+      pos[ptIdx*3+1] = pdv.getInt32(4,true)*yScale+yOff-cy;
+      pos[ptIdx*3+2] = pdv.getInt32(8,true)*zScale+zOff-cz;
+      inten[ptIdx] = pdv.getUint16(12,true)/65535;
+      clsA[ptIdx] = ptFmt<6 ? (pdv.getUint8(15)&0x1f) : pdv.getUint8(16);
+      if (colA) {
+        const ro = ptFmt===2?20:ptFmt===3||ptFmt===5?28:30;
+        if (ro+5 < ptLen) {
+          colA[ptIdx*3  ] = pdv.getUint16(ro,  true)/65535;
+          colA[ptIdx*3+1] = pdv.getUint16(ro+2,true)/65535;
+          colA[ptIdx*3+2] = pdv.getUint16(ro+4,true)/65535;
+        }
+      }
+      ptIdx++;
+    }
+
+    ptRead+=chPts; fOff+=chPts*ptLen;
+    const pct = ptRead/numPts*100;
+    if (pct-lastProg>=4) { setProg(pct,ptIdx); lastProg=pct; await tick(); }
+  }
+
+  const cnt = ptIdx;
+  return {
+    positions:   pos.subarray(0,cnt*3),
+    intensities: inten.subarray(0,cnt),
+    colors:      colA  ? colA.subarray(0,cnt*3)  : null,
+    classifications: clsA.subarray(0,cnt),
+    meta:{format:'LAS',version:`${vmaj}.${vmin}`,pointFormat:ptFmt,total:numPts},
+    count: cnt
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PCD PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parsePCD(file) {
+  setPgt('Reading PCD...');
+  const hbuf = new Uint8Array(await sliceFile(file, 0, 8192));
+  const htxt = new TextDecoder().decode(hbuf);
+  const lines = htxt.split('\n');
+
+  let fields=[],sizes=[],types=[],counts=[],width=0,height=0,points=0,dataType='ascii',hEnd=0;
+  for (let i=0;i<lines.length;i++) {
+    const p = lines[i].trim().split(/\s+/);
+    if (p[0]==='FIELDS') fields=p.slice(1);
+    else if (p[0]==='SIZE')  sizes =p.slice(1).map(Number);
+    else if (p[0]==='TYPE')  types =p.slice(1);
+    else if (p[0]==='COUNT') counts=p.slice(1).map(Number);
+    else if (p[0]==='WIDTH') width=+p[1];
+    else if (p[0]==='HEIGHT')height=+p[1];
+    else if (p[0]==='POINTS')points=+p[1];
+    else if (p[0]==='DATA') { dataType=p[1].toLowerCase(); hEnd=lines.slice(0,i+1).join('\n').length+1; break; }
+  }
+
+  const xi=fields.indexOf('x'),yi=fields.indexOf('y'),zi=fields.indexOf('z');
+  if (xi<0||yi<0||zi<0) throw new Error('PCD: no x/y/z fields');
+  const ii=fields.indexOf('intensity'), ri=fields.indexOf('r')||fields.indexOf('R');
+  const gi=fields.indexOf('g')||fields.indexOf('G'), bi=fields.indexOf('b')||fields.indexOf('B');
+  const rgbi=fields.indexOf('rgb');
+
+  const maxPts=settings.pointBudget, step=Math.max(settings.decimation,Math.ceil(points/maxPts));
+  const estN=Math.ceil(points/step);
+  const pos=new Float32Array(estN*3), inten=new Float32Array(estN);
+  let colA=(ri>0&&gi>0&&bi>0)||rgbi>=0 ? new Float32Array(estN*3) : null;
+  let cx=0,cy=0,cz=0,ptIdx=0;
+
+  if (dataType==='ascii') {
+    const dtxt = new TextDecoder().decode(new Uint8Array(await sliceFile(file,hEnd,file.size-hEnd)));
+    const dlines = dtxt.trim().split('\n');
+    // center from sample
+    const sn=Math.min(50,dlines.length);
+    for (let i=0;i<sn;i++){const v=dlines[i].trim().split(/\s+/).map(Number);cx+=v[xi];cy+=v[yi];cz+=v[zi];}
+    if(sn>0){cx/=sn;cy/=sn;cz/=sn;}
+    for (let i=0;i<dlines.length&&ptIdx<estN;i++) {
+      if(i%step!==0) continue;
+      const v=dlines[i].trim().split(/\s+/).map(Number);
+      if(v.length<3||isNaN(v[xi])) continue;
+      pos[ptIdx*3]=v[xi]-cx; pos[ptIdx*3+1]=v[yi]-cy; pos[ptIdx*3+2]=v[zi]-cz;
+      inten[ptIdx]=ii>=0?v[ii]/65535:.5;
+      if(colA&&rgbi>=0){const rgb=v[rgbi];colA[ptIdx*3]=((rgb>>16)&0xFF)/255;colA[ptIdx*3+1]=((rgb>>8)&0xFF)/255;colA[ptIdx*3+2]=(rgb&0xFF)/255;}
+      ptIdx++;
+    }
+  } else {
+    let recSz=0; const fOff=[];
+    for(let fi=0;fi<fields.length;fi++){fOff.push(recSz);recSz+=sizes[fi]*(counts[fi]||1);}
+    const CHUNK=1024*1024;
+    let fStart=hEnd, ptRead=0;
+    // center
+    const sb2=new Uint8Array(await sliceFile(file,fStart,Math.min(200*recSz,file.size-fStart)));
+    const sn2=Math.floor(sb2.length/recSz);
+    for(let i=0;i<sn2;i++){const sv=new DataView(sb2.buffer,i*recSz,recSz);cx+=pcdVal(sv,fOff[xi],types[xi],sizes[xi]);cy+=pcdVal(sv,fOff[yi],types[yi],sizes[yi]);cz+=pcdVal(sv,fOff[zi],types[zi],sizes[zi]);}
+    if(sn2>0){cx/=sn2;cy/=sn2;cz/=sn2;}
+
+    while(fStart<file.size&&ptRead<points&&ptIdx<estN){
+      if(cancelLoading) break;
+      const chPts=Math.min(Math.floor(CHUNK/recSz),points-ptRead);
+      const chunk=new Uint8Array(await sliceFile(file,fStart,chPts*recSz));
+      for(let i=0;i<chPts&&ptIdx<estN;i++){
+        if((ptRead+i)%step!==0) continue;
+        const pdv=new DataView(chunk.buffer,i*recSz,recSz);
+        pos[ptIdx*3]=pcdVal(pdv,fOff[xi],types[xi],sizes[xi])-cx;
+        pos[ptIdx*3+1]=pcdVal(pdv,fOff[yi],types[yi],sizes[yi])-cy;
+        pos[ptIdx*3+2]=pcdVal(pdv,fOff[zi],types[zi],sizes[zi])-cz;
+        inten[ptIdx]=ii>=0?pcdVal(pdv,fOff[ii],types[ii],sizes[ii])/65535:.5;
+        ptIdx++;
+      }
+      ptRead+=chPts; fStart+=chPts*recSz;
+      setProg(ptRead/points*100,ptIdx); await tick();
+    }
+  }
+
+  return {positions:pos.subarray(0,ptIdx*3),intensities:inten.subarray(0,ptIdx),
+    colors:colA?colA.subarray(0,ptIdx*3):null,classifications:null,
+    meta:{format:'PCD',dataType},count:ptIdx};
+}
+
+function pcdVal(dv,off,type,size){
+  if(type==='F'){if(size===4)return dv.getFloat32(off,true);if(size===8)return dv.getFloat64(off,true);}
+  if(type==='I'){if(size===1)return dv.getInt8(off);if(size===2)return dv.getInt16(off,true);if(size===4)return dv.getInt32(off,true);}
+  if(type==='U'){if(size===1)return dv.getUint8(off);if(size===2)return dv.getUint16(off,true);if(size===4)return dv.getUint32(off,true);}
+  return dv.getFloat32(off,true);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PLY PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parsePLY(file) {
+  setPgt('Reading PLY...');
+  const hbuf = new Uint8Array(await sliceFile(file, 0, 16384));
+  const htxt = new TextDecoder('ascii').decode(hbuf);
+  if (!htxt.startsWith('ply')) throw new Error('Not a PLY file');
+
+  let fmt='ascii', hEnd=0;
+  const elems=[];
+  let curEl=null;
+  const hlines = htxt.split('\n');
+  for (let i=0;i<hlines.length;i++) {
+    const p=hlines[i].trim().split(/\s+/);
+    if(p[0]==='format') fmt=p[1];
+    else if(p[0]==='element'){curEl={name:p[1],count:+p[2],props:[]};elems.push(curEl);}
+    else if(p[0]==='property'&&curEl){
+      if(p[1]==='list') curEl.props.push({type:'list',ct:p[2],vt:p[3],name:p[4]});
+      else curEl.props.push({type:p[1],name:p[2]});
+    }
+    else if(p[0]==='end_header'){hEnd=hlines.slice(0,i+1).join('\n').length+1;break;}
+  }
+
+  const vtx=elems.find(e=>e.name==='vertex');
+  if(!vtx) throw new Error('PLY: no vertex element');
+  const props=vtx.props;
+  const gi2=n=>props.findIndex(p=>p.name===n);
+  const xi=gi2('x'),yi=gi2('y'),zi=gi2('z');
+  const ri=gi2('red'),gri=gi2('green'),bli=gi2('blue');
+  const ii=gi2('intensity');
+  if(xi<0||yi<0||zi<0) throw new Error('PLY: no x/y/z');
+
+  const N=vtx.count, maxPts=settings.pointBudget;
+  const step=Math.max(settings.decimation,Math.ceil(N/maxPts));
+  const estN=Math.ceil(N/step);
+  const pos=new Float32Array(estN*3), inten=new Float32Array(estN);
+  let colA=(ri>=0&&gri>=0&&bli>=0)?new Float32Array(estN*3):null;
+  let cx=0,cy=0,cz=0,ptIdx=0;
+
+  if(fmt==='ascii'){
+    const dtxt=new TextDecoder().decode(new Uint8Array(await sliceFile(file,hEnd,file.size-hEnd)));
+    const dl=dtxt.trim().split('\n');
+    const sn=Math.min(50,dl.length);
+    for(let i=0;i<sn;i++){const v=dl[i].trim().split(/\s+/).map(Number);cx+=v[xi];cy+=v[yi];cz+=v[zi];}
+    if(sn>0){cx/=sn;cy/=sn;cz/=sn;}
+    for(let i=0;i<dl.length&&ptIdx<estN;i++){
+      if(i%step!==0) continue;
+      const v=dl[i].trim().split(/\s+/).map(Number);
+      pos[ptIdx*3]=v[xi]-cx;pos[ptIdx*3+1]=v[yi]-cy;pos[ptIdx*3+2]=v[zi]-cz;
+      inten[ptIdx]=ii>=0?v[ii]/65535:.5;
+      if(colA){colA[ptIdx*3]=v[ri]/255;colA[ptIdx*3+1]=v[gri]/255;colA[ptIdx*3+2]=v[bli]/255;}
+      ptIdx++;
+    }
+  } else {
+    const LE=fmt==='binary_little_endian';
+    const SZ={char:1,uchar:1,short:2,ushort:2,int:4,uint:4,float:4,double:8,
+               int8:1,uint8:1,int16:2,uint16:2,int32:4,uint32:4,float32:4,float64:8};
+    let recSz=0; const poffs=[];
+    let hasVar=false;
+    for(const p of props){
+      if(p.type==='list'){hasVar=true;break;}
+      poffs.push(recSz); recSz+=SZ[p.type]||4;
+    }
+    if(hasVar) throw new Error('PLY binary with list properties requires full indexing — not yet supported');
+
+    const CHUNK=1024*1024;
+    let fOff=hEnd, ptRead=0;
+    const sb3=new Uint8Array(await sliceFile(file,fOff,Math.min(200*recSz,file.size-fOff)));
+    const sn3=Math.floor(sb3.length/recSz);
+    for(let i=0;i<sn3;i++){const sv=new DataView(sb3.buffer,i*recSz,recSz);cx+=plyVal(sv,poffs[xi],props[xi].type,LE);cy+=plyVal(sv,poffs[yi],props[yi].type,LE);cz+=plyVal(sv,poffs[zi],props[zi].type,LE);}
+    if(sn3>0){cx/=sn3;cy/=sn3;cz/=sn3;}
+
+    while(fOff<file.size&&ptRead<N&&ptIdx<estN){
+      if(cancelLoading) break;
+      const chPts=Math.min(Math.floor(CHUNK/recSz),N-ptRead);
+      const chunk=new Uint8Array(await sliceFile(file,fOff,chPts*recSz));
+      for(let i=0;i<chPts&&ptIdx<estN;i++){
+        if((ptRead+i)%step!==0) continue;
+        const pdv=new DataView(chunk.buffer,i*recSz,recSz);
+        pos[ptIdx*3]=plyVal(pdv,poffs[xi],props[xi].type,LE)-cx;
+        pos[ptIdx*3+1]=plyVal(pdv,poffs[yi],props[yi].type,LE)-cy;
+        pos[ptIdx*3+2]=plyVal(pdv,poffs[zi],props[zi].type,LE)-cz;
+        inten[ptIdx]=ii>=0?plyVal(pdv,poffs[ii],props[ii].type,LE)/65535:.5;
+        if(colA){colA[ptIdx*3]=plyVal(pdv,poffs[ri],props[ri].type,LE)/255;colA[ptIdx*3+1]=plyVal(pdv,poffs[gri],props[gri].type,LE)/255;colA[ptIdx*3+2]=plyVal(pdv,poffs[bli],props[bli].type,LE)/255;}
+        ptIdx++;
+      }
+      ptRead+=chPts; fOff+=chPts*recSz;
+      setProg(ptRead/N*100,ptIdx); await tick();
+    }
+  }
+
+  return {positions:pos.subarray(0,ptIdx*3),intensities:inten.subarray(0,ptIdx),
+    colors:colA?colA.subarray(0,ptIdx*3):null,classifications:null,
+    meta:{format:'PLY',dataFormat:fmt},count:ptIdx};
+}
+
+function plyVal(dv,off,t,LE){
+  switch(t){
+    case 'float':case 'float32':return dv.getFloat32(off,LE);
+    case 'double':case 'float64':return dv.getFloat64(off,LE);
+    case 'int':case 'int32':return dv.getInt32(off,LE);
+    case 'uint':case 'uint32':return dv.getUint32(off,LE);
+    case 'short':case 'int16':return dv.getInt16(off,LE);
+    case 'ushort':case 'uint16':return dv.getUint16(off,LE);
+    case 'char':case 'int8':return dv.getInt8(off);
+    case 'uchar':case 'uint8':return dv.getUint8(off);
+    default:return dv.getFloat32(off,LE);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// XYZ / ASC PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parseXYZASC(file) {
+  setPgt('Reading XYZ/ASC...');
+  const CHUNK = 3*1024*1024;
+  // estimate lines
+  const sb=new Uint8Array(await sliceFile(file,0,Math.min(65536,file.size)));
+  const estLines = Math.ceil(sb.toString().split('\n').length * file.size / sb.length);
+  const maxPts=settings.pointBudget, step=Math.max(settings.decimation,Math.ceil(estLines/maxPts));
+  const estN=Math.ceil(estLines/step);
+  const pos=new Float32Array(estN*3), inten=new Float32Array(estN);
+  let cx=0,cy=0,cz=0,ptIdx=0,lnCnt=0,fOff=0,rem='',lastProg=0;
+
+  // Center from first 100 points
+  {const sb2=new TextDecoder().decode(new Uint8Array(await sliceFile(file,0,Math.min(CHUNK,file.size))));
+  const slines=sb2.split('\n');let n=0;
+  for(const l of slines){
+    const t=l.trim();if(!t||t[0]==='#'||t[0]=='/') continue;
+    const pts2=t.split(/[\s,;]+/);
+    const x=+pts2[0],y=+pts2[1],z=+pts2[2];
+    if(isNaN(x)||isNaN(y)||isNaN(z)) continue;
+    cx+=x;cy+=y;cz+=z;n++;if(n>=100)break;
+  }
+  if(n>0){cx/=n;cy/=n;cz/=n;}}
+
+  while(fOff<file.size){
+    if(cancelLoading) break;
+    const cs=Math.min(CHUNK,file.size-fOff);
+    const txt=rem+new TextDecoder().decode(new Uint8Array(await sliceFile(file,fOff,cs)));
+    const lines=txt.split('\n');
+    rem=fOff+cs<file.size?lines.pop():'';
+
+    for(const l of lines){
+      if(ptIdx>=estN) break;
+      const t=l.trim();if(!t||t[0]==='#'||t[0]=='/') continue;
+      lnCnt++;if(lnCnt%step!==0) continue;
+      const p=t.split(/[\s,;]+/);
+      const x=+p[0],y=+p[1],z=+p[2];
+      if(isNaN(x)||isNaN(y)||isNaN(z)) continue;
+      const iv=p.length>3?+p[3]:.5;
+      pos[ptIdx*3]=x-cx;pos[ptIdx*3+1]=y-cy;pos[ptIdx*3+2]=z-cz;
+      inten[ptIdx]=isNaN(iv)?.5:(iv>1?iv/65535:iv);
+      ptIdx++;
+    }
+    fOff+=cs;
+    const pct=fOff/file.size*100;
+    if(pct-lastProg>=5){setProg(pct,ptIdx);lastProg=pct;await tick();}
+  }
+
+  return {positions:pos.subarray(0,ptIdx*3),intensities:inten.subarray(0,ptIdx),
+    colors:null,classifications:null,meta:{format:'XYZ/ASC'},count:ptIdx};
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CSV PARSER
+// ═══════════════════════════════════════════════════════════════
+async function parseCSV(file) {
+  setPgt('Reading CSV...');
+  const hbuf=new Uint8Array(await sliceFile(file,0,Math.min(2048,file.size)));
+  const htxt=new TextDecoder().decode(hbuf);
+  const fl=htxt.split('\n')[0].trim();
+
+  // detect delimiter
+  let delim=',';let mx=0;
+  for(const d of [',',';','\t',' ']){const c=fl.split(d).length;if(c>mx){mx=c;delim=d;}}
+
+  const hdrs=fl.split(delim).map(h=>h.trim().toLowerCase().replace(/['"]/g,''));
+  const xCands=['x','longitude','lon','easting'];
+  const yCands=['y','latitude','lat','northing'];
+  const zCands=['z','altitude','elevation','height','elev','alt'];
+  const iCands=['intensity','i','reflectance'];
+  let xi=-1,yi=-1,zi=-1,ii=-1;
+  for(let i=0;i<hdrs.length;i++){
+    if(xCands.includes(hdrs[i]))xi=i;
+    if(yCands.includes(hdrs[i]))yi=i;
+    if(zCands.includes(hdrs[i]))zi=i;
+    if(iCands.includes(hdrs[i]))ii=i;
+  }
+  // fallback: detect numeric start
+  if(xi<0){
+    const tl2=htxt.split('\n')[1]?.trim()||'';
+    const tv=tl2.split(delim);
+    for(let i=0;i<tv.length;i++){if(!isNaN(+tv[i])){xi=i;yi=i+1;zi=i+2;if(tv.length>i+3)ii=i+3;break;}}
+  }
+  if(xi<0||yi<0||zi<0) throw new Error('CSV: Cannot detect X/Y/Z columns. Expected headers like: x,y,z or name,x,y,z');
+
+  const CHUNK=3*1024*1024;
+  const sb=new Uint8Array(await sliceFile(file,0,Math.min(65536,file.size)));
+  const estLines=Math.ceil(sb.toString().split('\n').length * file.size / sb.length);
+  const maxPts=settings.pointBudget, step=Math.max(settings.decimation,Math.ceil(estLines/maxPts));
+  const estN=Math.ceil(estLines/step);
+  const pos=new Float32Array(estN*3), inten=new Float32Array(estN);
+  let cx=0,cy=0,cz=0,ptIdx=0,lnCnt=0,fOff=0,rem='',isFirst=true,lastProg=0;
+
+  // Center from sample
+  {const sb3=new TextDecoder().decode(new Uint8Array(await sliceFile(file,0,Math.min(CHUNK,file.size))));
+  const sls=sb3.split('\n').slice(1);let n=0;
+  for(const l of sls){
+    const p=l.trim().split(delim);
+    const x=+p[xi],y=+p[yi],z=+p[zi];
+    if(isNaN(x)||isNaN(y)||isNaN(z)) continue;
+    cx+=x;cy+=y;cz+=z;n++;if(n>=50)break;
+  }
+  if(n>0){cx/=n;cy/=n;cz/=n;}}
+
+  while(fOff<file.size){
+    if(cancelLoading) break;
+    const cs=Math.min(CHUNK,file.size-fOff);
+    const txt=rem+new TextDecoder().decode(new Uint8Array(await sliceFile(file,fOff,cs)));
+    const lines=txt.split('\n');
+    rem=fOff+cs<file.size?lines.pop():'';
+
+    const startI=isFirst?1:0; isFirst=false;
+    for(let li=startI;li<lines.length&&ptIdx<estN;li++){
+      const t=lines[li].trim();
+      if(!t||t[0]==='#') continue;
+      lnCnt++;if(lnCnt%step!==0) continue;
+      const p=t.split(delim);
+      const x=+p[xi],y=+p[yi],z=+p[zi];
+      if(isNaN(x)||isNaN(y)||isNaN(z)) continue;
+      const iv=ii>=0?+p[ii]:.5;
+      pos[ptIdx*3]=x-cx;pos[ptIdx*3+1]=y-cy;pos[ptIdx*3+2]=z-cz;
+      inten[ptIdx]=isNaN(iv)?.5:(iv>1?iv/65535:iv);
+      ptIdx++;
+    }
+    fOff+=cs;
+    const pct=fOff/file.size*100;
+    if(pct-lastProg>=5){setProg(pct,ptIdx);lastProg=pct;await tick();}
+  }
+
+  return {positions:pos.subarray(0,ptIdx*3),intensities:inten.subarray(0,ptIdx),
+    colors:null,classifications:null,meta:{format:'CSV',delimiter:delim,cols:hdrs.join(',')},count:ptIdx};
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CAMERA & NAVIGATION
+// ═══════════════════════════════════════════════════════════════
+function fitToView() {
+  if (!pcs.length) return;
+  const box = new THREE.Box3();
+  pcs.forEach(pc => { if(pc.visible) box.union(pc.mesh.geometry.boundingBox.clone().applyMatrix4(pc.mesh.matrixWorld)); });
+  if (box.isEmpty()) return;
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxD = Math.max(size.x, size.y, size.z);
+  const dist = maxD / (2 * Math.tan(camera.fov * Math.PI / 360)) * 1.4;
+  controls.target.copy(center);
+  camera.position.set(center.x + dist*.5, center.y - dist, center.z + dist*.7);
+  camera.lookAt(center);
+  controls.update();
+  gridHelper.position.set(center.x, center.y, box.min.z - 0.01);
+  gridHelper.scale.set(Math.max(1, maxD/1000), Math.max(1, maxD/1000), 1);
+}
+
+function setCamView(view) {
+  if (!pcs.length) return;
+  const box = new THREE.Box3();
+  pcs.forEach(pc => { if(pc.visible) box.union(pc.mesh.geometry.boundingBox); });
+  const c = box.getCenter(new THREE.Vector3());
+  const s = box.getSize(new THREE.Vector3());
+  const d = Math.max(s.x, s.y, s.z) * 2;
+  controls.target.copy(c);
+  const VIEWS = {
+    top:   [c.x, c.y, c.z+d, 0,1,0],
+    front: [c.x, c.y-d, c.z, 0,0,1],
+    back:  [c.x, c.y+d, c.z, 0,0,1],
+    left:  [c.x-d, c.y, c.z, 0,0,1],
+    right: [c.x+d, c.y, c.z, 0,0,1],
+    persp: [c.x+d*.5, c.y-d, c.z+d*.6, 0,0,1],
+  };
+  const v = VIEWS[view] || VIEWS.persp;
+  camera.position.set(v[0],v[1],v[2]);
+  camera.up.set(v[3],v[4],v[5]);
+  camera.lookAt(c);
+  controls.update();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TOOLS
+// ═══════════════════════════════════════════════════════════════
+function setTool(t) {
+  currentTool = t;
+  document.querySelectorAll('[id^="btn-"]').forEach(b=>b.classList.remove('act'));
+  const btn = document.getElementById('btn-'+t);
+  if (btn) btn.classList.add('act');
+  controls.enabled = (t === 'orbit');
+
+  const canvas = document.getElementById('canvas');
+  canvas.style.cursor = t==='orbit'?'grab':'crosshair';
+
+  const toolNames = {'orbit':null,'measure-dist':'Distance Measurement — Click 2 points','measure-area':'Area Measurement — Click points, double-click to finish','pick':'Point Pick — Click a point'};
+  const tbdg = document.getElementById('toolbdg');
+  const name = toolNames[t];
+  tbdg.style.display = name ? 'block' : 'none';
+  if (name) tbdg.textContent = name;
+  document.getElementById('stool').textContent = 'Tool: ' + (t.charAt(0).toUpperCase() + t.slice(1));
+
+  if (t !== 'measure-dist' && t !== 'measure-area') clearTempMeasure();
+}
+
+function handleCanvasClick(e) {
+  if (currentTool === 'orbit') return;
+  const pt = raycastPoint(e);
+  if (!pt) return;
+
+  if (currentTool === 'pick') {
+    pickPt(pt, e);
+  } else if (currentTool === 'measure-dist') {
+    mPts.push(pt.clone());
+    addMSphere(pt, 0x22ee88);
+    if (mPts.length >= 2) {
+      const d = mPts[0].distanceTo(mPts[mPts.length-1]);
+      addMLine([mPts[0], mPts[mPts.length-1]], 0x22ee88);
+      addMLabel(mPts[mPts.length-1], d.toFixed(3) + ' m', e);
+      measurements.push({type:'distance', pts:[...mPts], val:d});
+      mPts.length = 0;
+      updateMeasurementsPanel();
+    }
+  } else if (currentTool === 'measure-area') {
+    mPts.push(pt.clone());
+    addMSphere(pt, 0xffcc22);
+    updateAreaPrev();
+  }
+}
+
+function handleCanvasDblClick(e) {
+  if (currentTool === 'measure-area' && mPts.length >= 3) {
+    const area = polyArea(mPts);
+    const center = mPts.reduce((a,p)=>a.add(p), new THREE.Vector3()).divideScalar(mPts.length);
+    addMLabel(center, area.toFixed(3) + ' m²', e);
+    measurements.push({type:'area', pts:[...mPts], val:area});
+    clearTempMeasure();
+    updateMeasurementsPanel();
+  }
+}
+
+function raycastPoint(e) {
+  if (!pcs.length) return null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera({
+    x: ((e.clientX-rect.left)/rect.width)*2-1,
+    y: -((e.clientY-rect.top)/rect.height)*2+1
+  }, camera);
+  ray.params.Points.threshold = Math.max(.1, camera.position.length() * .001);
+  const hits = ray.intersectObjects(pcs.filter(p=>p.visible).map(p=>p.mesh));
+  return hits.length ? hits[0].point : null;
+}
+
+function addMSphere(pt, col) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(.12,8,6), new THREE.MeshBasicMaterial({color:col}));
+  m.position.copy(pt); scene.add(m); mSpheres.push(m);
+}
+
+function addMLine(pts, col) {
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:col}));
+  scene.add(l); mLines.push(l);
+}
+
+function addMLabel(pt3, text, e) {
+  const label = document.createElement('div');
+  label.className = 'mlc';
+  label.textContent = text;
+  const proj = pt3.clone().project(camera);
+  const rect = renderer.domElement.getBoundingClientRect();
+  label.style.left = ((proj.x*.5+.5)*rect.width) + 'px';
+  label.style.top  = ((-proj.y*.5+.5)*rect.height) + 'px';
+  document.getElementById('mlcont').appendChild(label);
+}
+
+let areaPrevLine = null;
+function updateAreaPrev() {
+  if (areaPrevLine) scene.remove(areaPrevLine);
+  if (mPts.length < 2) return;
+  areaPrevLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([...mPts, mPts[0]]),
+    new THREE.LineBasicMaterial({color:0xffcc22, linewidth:1})
+  );
+  scene.add(areaPrevLine);
+}
+
+function polyArea(pts) {
+  let a=0; const n=pts.length;
+  for(let i=0;i<n;i++){const j=(i+1)%n;a+=pts[i].x*pts[j].y-pts[j].x*pts[i].y;}
+  return Math.abs(a)/2;
+}
+
+function clearTempMeasure() {
+  mPts.length = 0;
+  mSpheres.forEach(s=>scene.remove(s)); mSpheres.length=0;
+  if (areaPrevLine) { scene.remove(areaPrevLine); areaPrevLine=null; }
+}
+
+function clearMeasurements() {
+  clearTempMeasure();
+  mLines.forEach(l=>scene.remove(l)); mLines.length=0;
+  measurements.length=0;
+  document.getElementById('mlcont').innerHTML='';
+  document.getElementById('measec').style.display='none';
+  document.getElementById('meabody').innerHTML='';
+}
+
+function updateMeasurementsPanel() {
+  if (!measurements.length) return;
+  document.getElementById('measec').style.display='block';
+  document.getElementById('meabody').innerHTML = measurements.map((m,i)=>`
+    <div class="ir">
+      <span class="ik">${m.type==='distance'?'📏':'⬡'} #${i+1}</span>
+      <span class="iv">${m.val.toFixed(3)} ${m.type==='distance'?'m':'m²'}</span>
+    </div>`).join('');
+}
+
+function pickPt(pt, e) {
+  if (pickSphere) scene.remove(pickSphere);
+  pickSphere = new THREE.Mesh(new THREE.SphereGeometry(.15,8,6), new THREE.MeshBasicMaterial({color:0xff6622}));
+  pickSphere.position.copy(pt); scene.add(pickSphere);
+
+  const dist = pt.distanceTo(camera.position);
+  document.getElementById('picksec').style.display='block';
+  document.getElementById('pickbody').innerHTML = `
+    <div class="ir"><span class="ik">X</span><span class="iv">${pt.x.toFixed(4)}</span></div>
+    <div class="ir"><span class="ik">Y</span><span class="iv">${pt.y.toFixed(4)}</span></div>
+    <div class="ir"><span class="ik">Z</span><span class="iv">${pt.z.toFixed(4)}</span></div>
+    <div class="ir"><span class="ik">Dist to cam</span><span class="iv">${dist.toFixed(3)} m</span></div>
+  `;
+}
+
+function clearPick() {
+  if (pickSphere) { scene.remove(pickSphere); pickSphere=null; }
+  document.getElementById('picksec').style.display='none';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CLIPPING
+// ═══════════════════════════════════════════════════════════════
+function clickClipToggle() {
+  const cb = document.getElementById('cliptog');
+  cb.checked = !cb.checked;
+  applyClipToggle(cb.checked);
+}
+
+function applyClipToggle(on) {
+  clipping = on;
+  document.getElementById('clipctrls').style.opacity = on ? '1' : '.4';
+  document.getElementById('clipctrls').style.pointerEvents = on ? 'auto' : 'none';
+  document.getElementById('btn-clip').classList.toggle('act', on);
+  renderer.localClippingEnabled = on;
+  pcs.forEach(pc => { pc.mesh.material.clippingPlanes = on ? clipPlanes : []; pc.mesh.material.needsUpdate=true; });
+}
+
+function updateClip() {
+  const v = (id) => +document.getElementById(id).value;
+  clipPlanes[0].constant = -v('cxn');  // x >= xn
+  clipPlanes[1].constant = v('cxp');   // x <= xp
+  clipPlanes[2].constant = -v('cyn');
+  clipPlanes[3].constant = v('cyp');
+  clipPlanes[4].constant = -v('czn');
+  clipPlanes[5].constant = v('czp');
+  // Update plane normals (they're set correctly at init)
+  clipPlanes[0].normal.set(1,0,0);
+  clipPlanes[1].normal.set(-1,0,0);
+  clipPlanes[2].normal.set(0,1,0);
+  clipPlanes[3].normal.set(0,-1,0);
+  clipPlanes[4].normal.set(0,0,1);
+  clipPlanes[5].normal.set(0,0,-1);
+}
+
+function updateClipRanges() {
+  if (!pcs.length) return;
+  const box = new THREE.Box3();
+  pcs.forEach(pc => { if(pc.visible) box.union(pc.mesh.geometry.boundingBox); });
+  const pad = 0.05;
+  function setR(id, min, max) {
+    const el = document.getElementById(id);
+    el.min = (min - Math.abs(max-min)*pad).toFixed(1);
+    el.max = (max + Math.abs(max-min)*pad).toFixed(1);
+  }
+  setR('cxn',box.min.x,box.max.x); setR('cxp',box.min.x,box.max.x);
+  setR('cyn',box.min.y,box.max.y); setR('cyp',box.min.y,box.max.y);
+  setR('czn',box.min.z,box.max.z); setR('czp',box.min.z,box.max.z);
+  document.getElementById('cxn').value = box.min.x;
+  document.getElementById('cxp').value = box.max.x;
+  document.getElementById('cyn').value = box.min.y;
+  document.getElementById('cyp').value = box.max.y;
+  document.getElementById('czn').value = box.min.z;
+  document.getElementById('czp').value = box.max.z;
+}
+
+function fitClipToData() { updateClipRanges(); updateClip(); }
+function resetClip() {
+  ['cxn','cyn','czn'].forEach(id=>{document.getElementById(id).value=-500;});
+  ['cxp','cyp','czp'].forEach(id=>{document.getElementById(id).value=500;});
+  updateClip();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// APPEARANCE SETTINGS
+// ═══════════════════════════════════════════════════════════════
+function setColorMode(m) {
+  settings.colorMode = m;
+  pcs.forEach(pc => pc.mesh.material.uniforms.uMode.value = m);
+  document.getElementById('ucrow').style.display = m===4 ? 'flex':'none';
+}
+function setPointSize(v) {
+  settings.pointSize = v;
+  document.getElementById('ptszv').textContent = v;
+  pcs.forEach(pc => pc.mesh.material.uniforms.uSz.value = v);
+}
+function setOpacity(v) {
+  settings.opacity = v;
+  document.getElementById('ptopv').textContent = v.toFixed(2);
+  pcs.forEach(pc => pc.mesh.material.uniforms.uOpacity.value = v);
+}
+function setBg(v) {
+  renderer.setClearColor(parseInt(v.replace('#',''),16));
+  document.getElementById('bgcol').value = v;
+}
+function setGrid(on) { gridHelper.visible=on; axesHelper.visible=on; }
+function setAtten(on) { settings.attenuate=on; pcs.forEach(pc=>pc.mesh.material.uniforms.uAtten.value=on?1:0); }
+function setCircular(on) { settings.circular=on; pcs.forEach(pc=>pc.mesh.material.uniforms.uCirc.value=on?1:0); }
+function setUniformColor(v) { settings.uniformColor=new THREE.Color(v); pcs.forEach(pc=>pc.mesh.material.uniforms.uUniCol.value=settings.uniformColor); }
+
+// ═══════════════════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════════════════
+function updateLayersList() {
+  const el = document.getElementById('laylist');
+  if (!pcs.length) { el.innerHTML='<div class="nf">No files loaded.<br>Drop a file or click Load.</div>'; return; }
+  el.innerHTML = pcs.map(pc=>`
+    <div class="lay ${selId===pc.id?'sel':''}" onclick="selLayer('${pc.id}')">
+      <div class="lay-dot" style="background:${pc.color}"></div>
+      <div class="lay-name" title="${pc.name}">${pc.name}</div>
+      <div class="lay-ct">${fmtN(pc.count)}</div>
+      <button class="ibt" onclick="event.stopPropagation();toggleVis('${pc.id}')" title="${pc.visible?'Hide':'Show'}">
+        ${pc.visible?svg_eye():svg_eyeoff()}
+      </button>
+      <button class="ibt del" onclick="event.stopPropagation();removePC('${pc.id}')" title="Remove">
+        ${svg_trash()}
+      </button>
+    </div>`).join('');
+  document.getElementById('st-layers').textContent = pcs.length;
+}
+
+function selLayer(id) { selId=id; updateLayersList(); }
+
+function updateStats() {
+  const total = pcs.reduce((s,pc)=>s+pc.count, 0);
+  document.getElementById('st-total').textContent = fmtN(total);
+  document.getElementById('spts').textContent = fmtN(total) + ' points';
+  const memMB = (total * 20 / 1048576).toFixed(1); // ~20 bytes per pt (pos+intensity+rgb+cls)
+  document.getElementById('st-mem').textContent = '~' + memMB + ' MB';
+  document.getElementById('smem').textContent = '~' + memMB + ' MB GPU';
+
+  if (pcs.length > 0) {
+    const box = new THREE.Box3();
+    pcs.forEach(pc=>{ if(pc.visible) box.union(pc.mesh.geometry.boundingBox); });
+    const sz = box.getSize(new THREE.Vector3());
+    document.getElementById('boundsinfo').innerHTML = `
+      <div class="ir"><span class="ik">X range</span><span class="iv">${box.min.x.toFixed(2)} → ${box.max.x.toFixed(2)}</span></div>
+      <div class="ir"><span class="ik">Y range</span><span class="iv">${box.min.y.toFixed(2)} → ${box.max.y.toFixed(2)}</span></div>
+      <div class="ir"><span class="ik">Z range</span><span class="iv">${box.min.z.toFixed(3)} → ${box.max.z.toFixed(3)}</span></div>
+      <div class="ir"><span class="ik">Width</span><span class="iv">${sz.x.toFixed(2)} m</span></div>
+      <div class="ir"><span class="ik">Depth</span><span class="iv">${sz.y.toFixed(2)} m</span></div>
+      <div class="ir"><span class="ik">Height</span><span class="iv">${sz.z.toFixed(3)} m</span></div>
+    `;
+  } else {
+    document.getElementById('boundsinfo').innerHTML='';
+  }
+}
+
+function toggleSec(id) {
+  const el=document.getElementById(id);
+  const hide=el.style.display==='none';
+  el.style.display=hide?'block':'none';
+  const ph=el.previousElementSibling;
+  if(ph) ph.classList.toggle('col',!hide);
+}
+
+function showProg(fn) {
+  document.getElementById('pgfn').textContent = fn;
+  document.getElementById('pgbar').style.width = '0%';
+  document.getElementById('pgpct').textContent = '0%';
+  document.getElementById('pgpts').textContent = '0 pts';
+  document.getElementById('pgspd').textContent = '—';
+  document.getElementById('pgm').classList.add('on');
+  setSt('busy','Loading...');
+}
+function hideProg() { document.getElementById('pgm').classList.remove('on'); setSt('idle','Ready'); }
+function setProg(pct, pts) {
+  document.getElementById('pgbar').style.width = pct.toFixed(1)+'%';
+  document.getElementById('pgpct').textContent = pct.toFixed(1)+'%';
+  document.getElementById('pgpts').textContent = fmtN(pts)+' pts';
+  const el=(performance.now()-loadStart)/1000;
+  if(el>0) document.getElementById('pgspd').textContent = fmtN(Math.round(pts/el))+'/s';
+}
+function setPgt(msg) { document.getElementById('pgt').textContent = msg; }
+function cancelLoad() { cancelLoading=true; hideProg(); setSt('idle','Cancelled'); }
+
+function setSt(state, text) {
+  document.getElementById('sdot').className='sdot '+state;
+  document.getElementById('stxt').textContent=text;
+}
+
+let notifTimer = null;
+function notify(msg, type='ok') {
+  const el = document.getElementById('notif');
+  el.textContent = msg; el.className = 'on '+type;
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(()=>el.classList.remove('on'), 4000);
+}
+
+function clearAll() {
+  while(pcs.length) removePC(pcs[0].id);
+  clearMeasurements();
+  clearPick();
+  updateStats();
+}
+
+function takeScreenshot() {
+  renderer.render(scene, camera);
+  const a=document.createElement('a');
+  a.download=`5dgeo-cloud-${Date.now()}.png`;
+  a.href=renderer.domElement.toDataURL();
+  a.click();
+  notify('Screenshot saved as PNG', 'ok');
+}
+
+function exportXYZ() {
+  if (!pcs.length) { notify('No point clouds to export','er'); return; }
+  let txt='# 5DGeo Cloud View Export\n# x y z intensity\n';
+  const MAX=100000;
+  pcs.filter(p=>p.visible).forEach(pc => {
+    const pos=pc.mesh.geometry.attributes.position.array;
+    const n=pos.length/3;
+    const step=Math.ceil(n/MAX);
+    for(let i=0;i<n;i+=step) txt+=`${pos[i*3].toFixed(4)} ${pos[i*3+1].toFixed(4)} ${pos[i*3+2].toFixed(4)}\n`;
+  });
+  const bl=new Blob([txt],{type:'text/plain'});
+  const url=URL.createObjectURL(bl);
+  const a=document.createElement('a');a.href=url;a.download='5dgeo_export.xyz';a.click();
+  URL.revokeObjectURL(url);
+  notify('Exported XYZ (up to 100K pts per layer)', 'ok');
+}
+
+function copyStats() {
+  const total=pcs.reduce((s,pc)=>s+pc.count,0);
+  const box=new THREE.Box3();
+  pcs.forEach(pc=>{ if(pc.visible) box.union(pc.mesh.geometry.boundingBox); });
+  const sz=box.getSize(new THREE.Vector3());
+  const txt=`5DGeo Cloud View — Statistics
+Files: ${pcs.length}
+Total Points: ${total.toLocaleString()}
+X Range: ${box.min.x.toFixed(3)} to ${box.max.x.toFixed(3)} (${sz.x.toFixed(3)} m)
+Y Range: ${box.min.y.toFixed(3)} to ${box.max.y.toFixed(3)} (${sz.y.toFixed(3)} m)
+Z Range: ${box.min.z.toFixed(3)} to ${box.max.z.toFixed(3)} (${sz.z.toFixed(3)} m)
+Layers: ${pcs.map(p=>p.name).join(', ')}`;
+  navigator.clipboard.writeText(txt).then(()=>notify('Statistics copied','ok'));
+}
+
+function fmtN(n) {
+  if(n>=1e9) return (n/1e9).toFixed(1)+'B';
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(1)+'K';
+  return String(n||0);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════════════════════
+function sliceFile(file, start, length) {
+  return file.slice(start, start+length).arrayBuffer();
+}
+function readU64(dv, off) {
+  return dv.getUint32(off,true) + dv.getUint32(off+4,true) * 0x100000000;
+}
+function tick() { return new Promise(r=>setTimeout(r,0)); }
+
+// SVG icons
+function svg_eye(){return`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`}
+function svg_eyeoff(){return`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`}
+function svg_trash(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>`}
+
+// ═══════════════════════════════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════════════════════════════
+function initEvents() {
+  const canvas = document.getElementById('canvas');
+  const body = document.body;
+
+  body.addEventListener('dragover', e=>{e.preventDefault();document.getElementById('dov').classList.add('on');});
+  body.addEventListener('dragleave', e=>{if(!e.relatedTarget||!body.contains(e.relatedTarget))document.getElementById('dov').classList.remove('on');});
+  body.addEventListener('drop', e=>{
+    e.preventDefault();
+    document.getElementById('dov').classList.remove('on');
+    const files=Array.from(e.dataTransfer.files);
+    if(files.length) handleFileInput(files);
+  });
+
+  canvas.addEventListener('click', handleCanvasClick);
+  canvas.addEventListener('dblclick', handleCanvasDblClick);
+
+  canvas.addEventListener('mousemove', e=>{
+    if(!pcs.length) return;
+    const rect=canvas.getBoundingClientRect();
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera({x:((e.clientX-rect.left)/rect.width)*2-1,y:-((e.clientY-rect.top)/rect.height)*2+1},camera);
+    ray.params.Points.threshold=Math.max(.1,camera.position.length()*.001);
+    const hits=ray.intersectObjects(pcs.filter(p=>p.visible).map(p=>p.mesh));
+    if(hits.length){
+      const p=hits[0].point;
+      document.getElementById('cpdisp').textContent=`X: ${p.x.toFixed(3)}  Y: ${p.y.toFixed(3)}  Z: ${p.z.toFixed(3)}`;
+    }
+  });
+
+  document.addEventListener('keydown', e=>{
+    if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+    switch(e.key.toLowerCase()){
+      case 'f': fitToView(); break;
+      case 'o': setTool('orbit'); break;
+      case 'm': setTool('measure-dist'); break;
+      case 'a': if(!e.ctrlKey&&!e.metaKey) setTool('measure-area'); break;
+      case 'p': setTool('pick'); break;
+      case 'c': clickClipToggle(); break;
+      case 'delete': if(selId) removePC(selId); break;
+      case '+': case '=':{
+        const v=Math.min(12,settings.pointSize+.5);
+        document.getElementById('ptsz').value=v;setPointSize(v);break;
+      }
+      case '-':{
+        const v=Math.max(.5,settings.pointSize-.5);
+        document.getElementById('ptsz').value=v;setPointSize(v);break;
+      }
+      case 'escape': setTool('orbit'); clearTempMeasure(); break;
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  initScene();
+  initEvents();
+  setTool('orbit');
+  document.getElementById('btn-orbit').classList.add('act');
+});
+</script>
+</body>
+</html>
